@@ -7,7 +7,6 @@
 
 using namespace std;
 
-// 9. Operacje wejścia/wyjścia i obsługa wyjątków (Własny wyjątek)
 class GameException : public exception {
 private:
     string message;
@@ -16,23 +15,19 @@ public:
     const char* what() const noexcept override { return message.c_str(); }
 };
 
-// 7. Pojęcie interfejsu (Klasa czysto wirtualna)
 class IGameRepository {
 public:
     virtual void saveGame(const vector<char>& board, char turn) = 0;
     virtual bool loadGame(vector<char>& board, char& turn) = 0;
-    virtual ~IGameRepository() {} // 5. Wirtualny destruktor
+    virtual ~IGameRepository() {}
 };
 
-// 12. Przykładowe wzorce programistyczne (Repository)
-// 3. Dziedziczenie i hierarchia klas
 class FileGameRepository : public IGameRepository {
 private:
     string filename;
 public:
     FileGameRepository(string fname) : filename(fname) {}
 
-    // 8. Strumienie i pliki
     void saveGame(const vector<char>& board, char turn) override {
         ofstream file(filename);
         if (!file.is_open()) {
@@ -62,10 +57,8 @@ public:
     }
 };
 
-// 1. Deklaracja i definicja klasy głównej gry
 class TicTacToeGraphicGame {
 public:
-    // 4. Klasy zagnieżdżone (wewnętrzne) - Odpowiada za RYSOWANIE w oknie graficznym SFML
     class BoardGraphicViewer {
     private:
         sf::Font font;
@@ -79,23 +72,19 @@ public:
             text.setCharacterSize(60);
         }
 
-        // 10. Typy generyczne funkcji i klas (Szablon rysujący obramowanie)
         template <typename T>
         void drawBoundaries(sf::RenderWindow& window, T color) {
             sf::RectangleShape line(sf::Vector2f(600.0f, 5.0f));
             line.setFillColor(color);
 
-            // Linie poziome
             line.setPosition(0.0f, 200.0f); window.draw(line);
             line.setPosition(0.0f, 400.0f); window.draw(line);
 
-            // Linie pionowe
             line.setSize(sf::Vector2f(5.0f, 600.0f));
             line.setPosition(200.0f, 0.0f); window.draw(line);
             line.setPosition(400.0f, 0.0f); window.draw(line);
         }
 
-        // 11. Kolekcje (Wyświetlanie zawartości vectora na ekranie)
         void drawBoard(sf::RenderWindow& window, const vector<char>& board) {
             for (int i = 0; i < 9; ++i) {
                 if (board[i] != ' ') {
@@ -117,24 +106,34 @@ private:
     sf::RenderWindow window;
     vector<char> board;
     char currentTurn;
-    shared_ptr<IGameRepository> repo; // 12. IoC
+    shared_ptr<IGameRepository> repo; 
     BoardGraphicViewer viewer;
     bool gameActive;
     string statusMessage;
+    sf::Font statusFont;
+    sf::Text statusVisualText;
 
     static void printConsoleLog() {
         cout << "=== GRA URUCHOMIONA W OKNIE GRAFICZNYM SFML ===" << "\n";
         cout << "Sterowanie: Klikaj myszka na pola planszy.\n";
-        cout << "Klawisz [S] - Zapisz gre | Klawisz [L] - Wczytaj gre\n";
+        cout << "Klawisze: [S] - Zapisz gre | [L] - Wczytaj stara gre | [R] - Nowa gra\n";
     }
 
 public:
     TicTacToeGraphicGame(shared_ptr<IGameRepository> repository)
-        : window(sf::VideoMode(600, 650), "Kolko i Krzyzyk - Projekt na 5"),
+        : window(sf::VideoMode(600, 650), "Kolko i Krzyzyk"),
         board(9, ' '), currentTurn('X'), repo(repository), gameActive(true) {
 
         printConsoleLog();
         statusMessage = "Ruch gracza: X. [S] Zapis, [L] Wczytaj";
+
+        if (!statusFont.loadFromFile("C:\\Windows\\Fonts\\arial.ttf")) {
+            statusFont.loadFromFile("arial.ttf");
+        }
+        statusVisualText.setFont(statusFont);
+        statusVisualText.setCharacterSize(22); 
+        statusVisualText.setFillColor(sf::Color::Yellow);
+        statusVisualText.setPosition(20.0f, 610.0f);
     }
 
     bool checkWin() {
@@ -160,7 +159,6 @@ public:
         int row = mouseY / 200;
         int index = row * 3 + col;
 
-        // 9. Obsługa wyjątków
         try {
             if (index < 0 || index > 8) {
                 throw GameException("Klikniecie poza zakresem planszy!");
@@ -172,7 +170,8 @@ public:
             board[index] = currentTurn;
 
             if (checkWin()) {
-                statusMessage = "WYGRAL GRACZ: " + string(1, currentTurn) + "!";
+                statusMessage = "WYGRAL GRACZ: " + string(1, currentTurn) + "! Nacisnij [R], aby zagrac od nowa.";
+                statusVisualText.setFillColor(sf::Color::Green);
                 gameActive = false;
                 return;
             }
@@ -183,13 +182,14 @@ public:
             }
 
             if (full) {
-                statusMessage = "REMIS! Brak wolnych pol.";
+                statusMessage = "REMIS! Brak wolnych pol. [R] Nowa gra.";
+                statusVisualText.setFillColor(sf::Color::Magenta);
                 gameActive = false;
                 return;
             }
 
             currentTurn = (currentTurn == 'X') ? 'O' : 'X';
-            statusMessage = "Ruch gracza: " + string(1, currentTurn) + ". [S] Zapis, [L] Wczytaj";
+            statusMessage = "Ruch gracza: " + string(1, currentTurn) + ". [S] Zapisz gre, [L] Wczytaj stara gre";
 
         }
         catch (const GameException& e) {
@@ -215,8 +215,17 @@ public:
                     if (event.key.code == sf::Keyboard::L) {
                         if (repo && repo->loadGame(board, currentTurn)) {
                             gameActive = true;
+                            statusVisualText.setFillColor(sf::Color::Yellow);
                             statusMessage = "Wczytano! Ruch gracza: " + string(1, currentTurn);
                         }
+                    }
+                    if (event.key.code == sf::Keyboard::R) {
+                        board.assign(9, ' ');
+                        currentTurn = 'X';
+                        gameActive = true;
+                        statusVisualText.setFillColor(sf::Color::Yellow);
+                        statusMessage = "Nowa gra! Ruch gracza: X. [S] Zapisz gre, [L] Wczytaj stara gre";
+                        cout << "[System] Rozpoczeto nowa rozgrywke.\n";
                     }
                 }
             }
@@ -224,15 +233,8 @@ public:
             window.clear(sf::Color::Black);
             viewer.drawBoundaries(window, sf::Color::White);
             viewer.drawBoard(window, board);
-
-            // Dolny pasek statusu
-            sf::Font f;
-            if (f.loadFromFile("C:\\Windows\\Fonts\\arial.ttf")) {
-                sf::Text statusText(statusMessage, f, 24);
-                statusText.setFillColor(sf::Color::Yellow);
-                statusText.setPosition(20.0f, 610.0f);
-                window.draw(statusText);
-            }
+            statusVisualText.setString(statusMessage);
+            window.draw(statusVisualText);
 
             window.display();
         }
@@ -240,7 +242,6 @@ public:
 };
 
 int main() {
-    // 12. IoC - Wstrzykiwanie repozytorium
     shared_ptr<IGameRepository> fileRepo = make_shared<FileGameRepository>("savesfgml.txt");
 
     TicTacToeGraphicGame game(fileRepo);
